@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minitaur Grid</title>
+<link rel="stylesheet" href="style.css?v=202612161200">
+<script>
+  // Set before the page draws, so it doesn't flash the other theme.
+  try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("minitaur-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
+</script>
+<!-- Counts visits anonymously. A fixed version with a checksum, and the tool works if it's blocked. -->
+<script data-goatcounter="https://pzuzarte.goatcounter.com/count"
+        async src="https://gc.zgo.at/count.v5.js"
+        crossorigin="anonymous"
+        integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>
+</head>
+<body>
+
+<header class="bar">
+  <h1>Minitaur Grid</h1>
+  <nav id="views" class="views" aria-label="Views">
+    <button type="button" data-view="editor">Editor</button>
+    <button type="button" data-view="sounds">Patches</button>
+    <button type="button" data-view="grid">Grid</button>
+  </nav>
+  <label title="The key the grid shows. Off shows every note.">Key
+    <select id="root"></select>
+  </label>
+  <label>Scale
+    <select id="scale"></select>
+  </label>
+  <label class="check" title="When on, changing the key moves your patterns into the new key. When off, notes stay where they are.">
+    <input id="move-notes" type="checkbox" checked> Move notes
+  </label>
+  <div class="spacer"></div>
+  <label title="The MIDI output the instrument is on">Output
+    <select id="output"></select>
+  </label>
+  <label title="The Minitaur's MIDI channel, set in its global settings: MIDI IN Channel in the Moog editor's Settings.">Channel
+    <select id="channel"></select>
+  </label>
+  <span id="midi-state" class="pill">MIDI: starting</span>
+  <button id="midi-retry" type="button" hidden>Allow MIDI</button>
+  <details class="tool-menu">
+    <summary title="Open another of the tools, in its own tab">Tools</summary>
+    <nav aria-label="Tools">
+      <a href="https://pzuzarte.github.io/s1-grid/" target="s1-grid">S-1 Grid</a>
+      <a href="https://pzuzarte.github.io/protein-grid/" target="protein-grid">Protein Grid</a>
+      <a href="https://pzuzarte.github.io/bass-station-grid/" target="bass-station-grid">Bass Station Grid</a>
+      <a href="https://pzuzarte.github.io/minitaur-grid/" target="minitaur-grid" aria-current="page">Minitaur Grid</a>
+      <a href="https://pzuzarte.github.io/mpc-grid/" target="mpc-grid">MPC Grid</a>
+      <a href="https://pzuzarte.github.io/td3-grid/" target="td3-grid">TD-3 Grid</a>
+      <a href="https://pzuzarte.github.io/song-grid/" target="song-grid">Song Grid</a>
+      <a href="https://pzuzarte.github.io/midi-hub/" target="midi-hub">MIDI Hub</a>
+    </nav>
+  </details>
+  <button id="theme-toggle" class="theme-toggle" type="button" title="Switch between dark and light mode, for all the grids" aria-label="Dark or light mode">☀</button>
+  <button id="help-open" type="button" title="Help (press ?)" data-icon="help">Help</button>
+</header>
+
+<div id="grid-view" class="view">
+  <section class="bar name-bar" aria-label="This pattern's file">
+    <span class="group-label">Pattern</span>
+    <button id="pattern-name" class="pattern-name untitled" type="button">Untitled</button>
+    <button id="pattern-new" type="button" title="Start this pattern again: no notes, no name and no file. If it has changes that aren't saved, it asks whether to save them first." data-icon="new">New</button>
+    <button id="pattern-save" class="primary" type="button" title="Save this pattern to its file again, with its sound (Cmd+S). The first time, it asks where." data-icon="save">Save</button>
+    <button id="pattern-save-as" type="button" title="Save this pattern as a new file, choosing its name and folder (Cmd+Shift+S)" data-icon="save-as">Save as&hellip;</button>
+    <button id="pattern-open" type="button" title="Open a pattern file from anywhere on this computer into this pattern" data-icon="open">Open&hellip;</button>
+    <button id="load-pattern" type="button" title="Show the patterns saved in the library folder" data-icon="library">Saved patterns</button>
+    <div class="spacer"></div>
+    <span id="library-where" class="pill library-where">No library folder</span>
+    <button id="library-folder" type="button" data-icon="folder">Choose library folder</button>
+  </section>
+  <section class="bar slots-bar" aria-label="Patterns">
+    <span class="group-label">Pattern</span>
+    <div id="slots" class="slots"></div>
+    <label class="pattern-sound" title="The sound this pattern plays with. It's sent to the Minitaur whenever the pattern starts. What's loaded leaves the sound as it is, and Save keeps the pattern with it.">Sound
+      <select id="pattern-sound"></select>
+    </label>
+    <span id="heard-sound" class="heard-sound"></span>
+    <div class="spacer"></div>
+    <label>Idea
+      <select id="generator"></select>
+    </label>
+    <button id="generate" type="button" title="Replaces this pattern with a new one in the key. Undo brings the old one back." data-icon="generate">Generate</button>
+    <button id="undo" type="button" title="Undo (Cmd+Z)" disabled data-icon="undo">Undo</button>
+    <button id="redo" type="button" title="Redo (Cmd+Shift+Z)" disabled data-icon="redo">Redo</button>
+    <button id="duplicate" type="button" title="Copy this pattern to the next empty slot" data-icon="duplicate">Duplicate</button>
+    <button id="clear" type="button" data-icon="clear">Clear</button>
+  </section>
+
+  <section class="bar transport" aria-label="Transport and grid settings">
+    <button id="play" class="primary" type="button" data-icon="auto">Play</button>
+    <button id="stop-all" type="button" title="Stops playback and silences any stuck notes" data-icon="panic">Panic</button>
+    <label>BPM
+      <input id="bpm" type="number" min="20" max="300" step="0.1" value="120">
+    </label>
+  <label class="check" title="Plays together with S-1 Grid and MPC Grid when they're open in this browser. Play, stop and tempo are shared.">
+    <input id="sync" type="checkbox"> Sync
+  </label>
+  <span id="sync-peers" class="pill" role="status" hidden></span>
+  <label class="check" title="Sends MIDI clock, start and stop with playback. With MIDI sync on, the Minitaur's LFO follows it. The page also sends clock while stopped when MIDI sync is on, so the LFO keeps the grid's tempo.">
+    <input id="clock" type="checkbox"> Send clock
+  </label>
+  <button id="click" class="toggle" type="button" aria-pressed="false" title="A metronome click on each beat while the pattern plays, louder on the first beat of each bar. It plays from this computer, not the instrument." data-icon="click">Click</button>
+  <span class="divider" aria-hidden="true"></span>
+    <label>Bars
+      <select id="bars">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="4" selected>4</option>
+        <option value="8">8</option>
+      </select>
+    </label>
+    <div class="field" role="group" aria-labelledby="steps-label">
+      <span id="steps-label" class="group-label">Steps</span>
+      <div id="steps" class="segmented">
+        <button type="button" data-value="480">1/8</button>
+        <button type="button" data-value="240">1/16</button>
+        <button type="button" data-value="120">1/32</button>
+      </div>
+      <button id="triplets" class="toggle" type="button" aria-pressed="false" title="Three steps where there were two. Press T to switch.">Triplets</button>
+    </div>
+    <label title="How long a clicked or recorded note lasts. Off records each note as long as you hold the key, and clicked steps last one step. Drag from an empty step to draw any length.">Length
+      <select id="new-length">
+        <option value="off" selected>Off (as held)</option>
+        <option value="step">1 step</option>
+        <option value="beat">1 beat</option>
+        <option value="bar">1 bar</option>
+      </select>
+    </label>
+        </section>
+
+  <section class="bar tools" aria-label="Pattern tools">
+  <label>Octave
+      <select id="octave"></select>
+    </label>
+  <label>Rows
+      <select id="span">
+        <option value="1">1 oct</option>
+        <option value="2" selected>2 oct</option>
+        <option value="3">3 oct</option>
+      </select>
+    </label>
+  <label class="check" title="Show every note, not just the ones in the key.">
+      <input id="show-all" type="checkbox"> All notes
+    </label>
+  <span class="divider" aria-hidden="true"></span>
+    <div class="button-pair">
+      <button id="shift-left" type="button" title="Move the whole pattern one step earlier, wrapping around" aria-label="Move earlier" data-icon="shift-left">Shift &lt;</button>
+      <button id="shift-right" type="button" title="Move the whole pattern one step later, wrapping around" aria-label="Move later" data-icon="shift-right">Shift &gt;</button>
+    </div>
+    <div class="button-pair">
+      <button id="scale-down" type="button" title="Move every note down one step in the scale" aria-label="Scale step down">Scale -</button>
+      <button id="scale-up" type="button" title="Move every note up one step in the scale" aria-label="Scale step up">Scale +</button>
+    </div>
+    <div class="button-pair">
+      <button id="octave-down" type="button" title="Move every note in this pattern down an octave" aria-label="Octave down" data-icon="down">Oct -</button>
+      <button id="octave-up" type="button" title="Move every note in this pattern up an octave" aria-label="Octave up" data-icon="up">Oct +</button>
+    </div>
+    <div class="button-pair">
+      <button id="copy" type="button" title="Copy the chosen steps, or the whole pattern if none are chosen. Choose steps by clicking or dragging along the step numbers. It can be pasted here or in S-1, TD-3, Bass Station, Minitaur or Protein Grid." data-icon="copy">Copy</button>
+      <button id="paste" type="button" title="Paste what was copied last in any of the grids at the chosen step, or at the start, replacing what's there" disabled data-icon="paste">Paste</button>
+    </div>
+    <label title="Sets velocity on the chosen steps, or the whole pattern if none are chosen">Velocity
+      <input id="bulk-velocity" type="number" min="1" max="127" step="1" value="100">
+    </label>
+    <button id="velocity-set" type="button">Set</button>
+    <div class="field" role="group" aria-label="Recording">
+      <button id="record" class="toggle" type="button" aria-pressed="false" title="Record notes into this pattern from the chosen input. Press Play to record in time as the pattern loops, or just press keys to add them step by step." data-icon="auto">Rec</button>
+      <select id="record-input" aria-label="Record from" title="The keyboard or instrument to record from"></select>
+      <select id="record-channel" aria-label="Record channel" title="The MIDI channel to record, or any"></select>
+    <select id="record-snap" aria-label="Where recorded notes land" title="Exact keeps each recorded note where you played it. Snap to steps moves it to the nearest step. Either way, it ends where you let go."></select>
+    </div>
+    <button id="lane-toggle" class="toggle" type="button" aria-pressed="false" title="Draw how the Minitaur's knobs move through the pattern">Knobs</button>
+    <label title="Pattern numbers to play in order, such as 1 1 2 3">Chain
+      <input id="chain" type="text" maxlength="200" placeholder="1 1 2 3" spellcheck="false">
+    </label>
+    <label class="check" title="Play the chain when you press Play">
+      <input id="chain-on" type="checkbox"> On
+    </label>
+  </section>
+
+  <div class="workspace">
+    <div class="grid-column">
+      <div class="grid-title-row"><button id="grid-title" class="grid-title" type="button" title="Click to name this pattern"></button></div>
+      <div id="pager" class="pager" hidden>
+        <button id="page-prev" type="button" aria-label="Previous bars">&lsaquo;</button>
+        <span id="page-label" aria-live="polite"></span>
+        <button id="page-next" type="button" aria-label="Next bars">&rsaquo;</button>
+      </div>
+      <main id="grid-wrap" class="grid-wrap">
+        <div id="grid" class="grid"></div>
+        <div id="playhead" class="playhead" hidden></div>
+      </main>
+      <section id="lane" class="lane" aria-label="Knob movements" hidden>
+        <div class="lane-head">
+          <label>Knob
+            <select id="lane-cc"></select>
+          </label>
+          <button id="lane-clear" type="button" title="Remove this knob's movements from the pattern">Clear knob</button>
+          <label title="Copies every knob's movements in this pattern, replacing any the other pattern has">Copy all to
+            <select id="lane-copy-target" aria-label="Pattern to copy knob movements to"></select>
+          </label>
+          <button id="lane-copy" type="button" title="Copies every knob's movements in this pattern, replacing any the other pattern has">Copy</button>
+          <span class="lane-help">Drag to draw, Alt-drag to erase. * has movements. The line is where the knob rests.</span>
+        </div>
+        <canvas id="lane-canvas" class="lane-canvas" aria-label="Drawing area for knob movements"></canvas>
+      </section>
+    </div>
+    <aside class="favourites-panel" aria-labelledby="favourites-title">
+      <div class="favourites-head">
+        <h2 id="favourites-title">Favourites</h2>
+        <button id="browse" class="primary" type="button" title="Open the library, with its folders, to find, send and organise sounds, patterns and backups" data-icon="library">Browse library&hellip;</button>
+      </div>
+      <p id="favourites-place" class="sounds-note"></p>
+      <h3 class="favourites-group">Sounds</h3>
+      <ul id="favourite-sounds" class="favourites-list"></ul>
+      <h3 class="favourites-group">Patterns</h3>
+      <ul id="favourite-patterns" class="favourites-list"></ul>
+      <p id="favourites-empty" class="sounds-note"></p>
+    </aside>
+  </div>
+  <p class="hint">Click: add or remove a step. Drag from an empty step: draw a note. Drag the left of a note: move its start. Drag the right of a note: change its length. Cmd-drag: fill steps. Right-click: edit a step. Shift-click: velocity. Hold a note name to hear it, for as long as you hold it. Click step numbers: choose steps. Space: play and stop. T: triplets.</p>
+</div>
+
+<div id="sounds-view" class="view sounds-view" hidden>
+  <div class="sounds-columns">
+    <section class="sounds-card" aria-labelledby="slots-title">
+      <div class="sounds-head">
+        <h2 id="slots-title">On the Minitaur</h2>
+        <button id="slot-favourites-only" class="toggle" type="button" aria-pressed="false" title="Show only your favourite presets">&#9733; Favourites</button>
+        <div class="spacer"></div>
+        <button id="save-current" type="button" title="Add the sound on the Editor tab, which is what the Minitaur is playing, to the library">Save current sound</button>
+        <button id="read-all" type="button" title="Ask the Minitaur for all its presets, to show their names and keep them for choosing">Read all 128</button>
+        <button id="backup-all" class="primary" type="button" title="Ask the Minitaur for all its presets, keep them as a backup, and add each to the sound library">Back up all 128</button>
+      </div>
+      <p class="sounds-note">Click a preset to choose it on the Minitaur. The list shows each preset's name once the page has them all, with Read all 128 or Back up all 128, and the Editor tab shows a chosen preset's settings. Right-click a preset to name it yourself.</p>
+      <ol id="slot-list" class="slot-list"></ol>
+    </section>
+
+    <section class="sounds-card" aria-labelledby="to-slot-title">
+      <div class="sounds-head">
+        <h2 id="to-slot-title">From your library</h2>
+        <button id="to-slot-favourites" class="toggle" type="button" aria-pressed="false" title="Show only your favourite sounds">&#9733; Favourites</button>
+        <div class="spacer"></div>
+        <label title="The preset on the Minitaur that Write replaces. Clicking a preset on the left chooses it too.">Write into preset
+          <select id="to-slot-target"></select>
+        </label>
+      </div>
+      <input id="to-slot-search" type="search" placeholder="Search your sounds" spellcheck="false" autocomplete="off" aria-label="Search your sounds">
+      <p id="to-slot-note" class="sounds-note">Write stores a sound in the preset chosen above, replacing what's there. Or drag a sound onto a preset on the left. Hear only plays it, without storing it.</p>
+      <ol id="to-slot-list" class="to-slot-list"></ol>
+    </section>
+
+  </div>
+</div>
+
+<dialog id="browser" class="browser" aria-labelledby="browser-title">
+  <div class="browser-head">
+    <h2 id="browser-title">Library</h2>
+    <span id="browser-place" class="sounds-note"></span>
+    <div class="spacer"></div>
+    <button id="browser-folder" type="button" data-icon="folder" title="Choose the folder on this computer where the library is kept">Choose library folder&hellip;</button>
+    <button id="browser-close" type="button">Close</button>
+  </div>
+  <div class="browser-body">
+    <nav id="browser-tree" class="browser-tree" aria-label="Folders"></nav>
+    <div class="browser-main">
+  <section id="browser-sounds" class="sounds-card" aria-labelledby="library-title">
+      <div class="sounds-head">
+        <h2 id="library-title">Sounds</h2>
+        <div class="spacer"></div>
+        <button id="browser-new-folder" type="button" title="Make a folder inside the one you're looking at, to sort sounds into">New folder</button>
+        <button id="sound-import" type="button" title="Add the presets in one or more .syx files to the library, such as the Moog editor's Factory Presets folder. Select several files at once.">Import .syx</button>
+        <button id="sound-export-all" type="button" title="Download every sound in the library as one .syx file">Export all</button>
+        <input id="sound-import-file" type="file" accept=".syx,application/octet-stream" multiple hidden>
+      </div>
+      <p id="library-state" class="sounds-note"></p>
+      <div class="search-row">
+        <input id="sound-search" type="search" placeholder="Search names and tags" aria-label="Search sounds" spellcheck="false">
+      </div>
+      <div id="sound-tags" class="tag-bar library-tags" role="group" aria-label="Show only favourite sounds, or those with a tag"></div>
+      <p id="library-empty" class="sounds-note">No sounds in this folder yet. Save the current sound, import .syx files, such as the factory presets that came with the Moog editor, or add a backup's presets.</p>
+      <ul id="sound-list" class="sound-list"></ul>
+
+  </section>
+  <section id="browser-patterns" class="sounds-card" aria-labelledby="patterns-title" hidden>
+      <h2 id="patterns-title" class="backups-title">Patterns</h2>
+      <input id="pattern-search" type="search" placeholder="Search patterns and tags" aria-label="Search patterns" spellcheck="false">
+      <div id="pattern-tags" class="tag-bar library-tags" role="group" aria-label="Show only favourite patterns, or those with a tag"></div>
+      <p id="patterns-empty" class="sounds-note"></p>
+      <ul id="pattern-list" class="sound-list"></ul>
+
+  </section>
+  <section id="browser-backups" class="sounds-card" aria-labelledby="backups-title" hidden>
+      <h2 id="backups-title" class="backups-title">Backups</h2>
+      <p id="backups-empty" class="sounds-note">No backups yet. Back up all 128 reads every preset from the Minitaur, and saves them as one file in the library's Backups folder.</p>
+      <ul id="backup-list" class="sound-list"></ul>
+  </section>
+    </div>
+  </div>
+</dialog>
+
+<div id="editor-view" class="view editor-view" hidden>
+  <section class="preset-bar" aria-label="The sound being edited">
+    <span class="group-label">Preset</span>
+    <input id="preset-name" class="preset-name" type="text" maxlength="16" spellcheck="false" aria-label="Preset name" title="The sound's name, up to 16 letters, as the Minitaur keeps it" placeholder="NO NAME">
+    <span id="preset-state" class="preset-state"></span>
+    <div class="spacer"></div>
+    <button id="panel-get" type="button" title="Ask the Minitaur for its current settings, so the panel shows them">Get from Minitaur</button>
+    <button id="panel-send" type="button" title="Send every setting on the panel to the Minitaur">Send all</button>
+    <button id="panel-init" type="button" title="Set every control to its default, a plain sawtooth, and send it">Init</button>
+    <button id="panel-save" class="primary" type="button" title="Add this sound to the library, under the name at the left" data-icon="save">Save to library</button>
+  </section>
+  <div class="panel-scroll">
+    <div id="panel"></div>
+    <p class="panel-legend">Drag a knob up or down, Shift for fine steps, or scroll. Double-click or Alt-click puts it back to its default. Click a selector for its next choice, Shift-click for the one before, or click a choice's name. Labels in <b>amber</b> are settings only MIDI reaches, the Moog editor's "under the hood" ones. Turning a knob on the Minitaur moves it here too.</p>
+  </div>
+</div>
+
+<div id="note-editor" class="note-editor" role="dialog" aria-labelledby="editor-title" hidden>
+  <h2 id="editor-title"></h2>
+  <p id="editor-count" class="editor-count" hidden></p>
+  <label class="editor-row" for="edit-velocity">Velocity
+    <input id="edit-velocity-range" type="range" min="1" max="127" aria-label="Velocity slider">
+    <input id="edit-velocity" type="number" min="1" max="127" step="1">
+  </label>
+  <label class="editor-row" for="edit-length">Length
+    <span id="edit-length-steps" class="unit-note">ticks</span>
+    <input id="edit-length" type="number" min="1" step="1">
+  </label>
+  <label class="editor-row" for="edit-offset" title="How late the note plays after the start of the step. 960 ticks is one beat.">Timing
+    <span id="edit-offset-range" class="unit-note"></span>
+    <input id="edit-offset" type="number" min="0" step="1">
+  </label>
+  <label class="editor-row" for="edit-probability" title="The chance this note plays on each pass.">Probability
+    <span class="unit-note">%</span>
+    <input id="edit-probability" type="number" min="0" max="100" step="1">
+  </label>
+  <label class="editor-row" for="edit-substep" title="Plays the step's notes in quick repeats. o plays and - is silent.">Sub-step
+    <select id="edit-substep"></select>
+  </label>
+  <div class="editor-actions">
+    <button id="edit-hear" type="button">Hear</button>
+    <button id="edit-delete" type="button">Delete</button>
+    <button id="edit-done" class="primary" type="button">Done</button>
+  </div>
+</div>
+
+<footer class="bar foot">
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div class="spacer"></div>
+  <div class="button-pair">
+    <button id="backup" type="button" title="Save all 16 patterns to one file">Back up</button>
+    <button id="restore" type="button" title="Load all 16 patterns from a backup file">Restore</button>
+  </div>
+  <input id="restore-file" type="file" accept=".json,application/json" hidden>
+  <button id="import" type="button" title="Replace this pattern with the notes from a MIDI file. Undo brings the old one back.">Import MIDI</button>
+  <input id="import-file" type="file" accept=".mid,.midi,audio/midi" hidden>
+  <button id="export" type="button" title="Download this pattern as a MIDI file">Export MIDI</button>
+</footer>
+
+<dialog id="help" class="help" aria-labelledby="help-title">
+  <div class="help-head">
+    <h2 id="help-title">Minitaur Grid help</h2>
+    <button id="help-close" type="button">Close</button>
+  </div>
+  <div class="help-body" tabindex="0">
+    <p>A pattern grid for the Moog Minitaur, with its panel on the Editor tab and a library of presets and patterns. It runs in your browser and sends MIDI to the Minitaur. Your patterns and sounds stay on this computer. It needs a current Chrome or Edge on a computer. It's unofficial and not affiliated with Moog Music.</p>
+    <p>Visits to this page are counted anonymously with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>, which uses no cookies. It never receives your patterns.</p>
+
+    <h3>Recording knob turns</h3>
+    <ul>
+      <li>With <b>Rec</b> on and the pattern playing, turning any knob or slider that has a lane on the Minitaur records its movement into this pattern's <b>Knobs</b> lane, where in the pattern you turned it. Each time round the loop, the new movements replace what was there at those points. They then play back like drawn ones.</li>
+      <li>While you're turning a knob, its lane isn't played back, so the two don't fight. Undo takes back the whole take, notes and knob movements together. With the Knobs lane open, it shows the knob you're turning.</li>
+    </ul>
+
+    <h3>A sound for each pattern</h3>
+    <ul>
+      <li><b>Sound</b>, beside the patterns, chooses the sound a pattern plays with. Whenever you load that pattern or switch to it, by clicking its number or in a chain, its sound is sent to the Minitaur, every setting, as the Editor tab sends them.</li>
+      <li>Choosing a sound from the library, or from the presets on the Patches tab, also makes it the current pattern's sound, the same as choosing it here.</li>
+      <li>Play doesn't send it again, so a preset you choose on the synth while it plays stays until you switch patterns. To keep a different sound with the pattern, choose it in <b>Sound</b> and click <b>Save</b>.</li>
+      <li><b>What's loaded</b> sends nothing, so the pattern plays with the sound the Minitaur has at the time. The menu, and <b>Hearing</b> beside it, show which sound that is, as far as the page knows: the last one it sent or read, or the patch last chosen on the Minitaur, with ", edited" once knobs have moved.</li>
+      <li>Saving a pattern set to What's loaded keeps the sound on the Editor tab with it, edits included, under the name shown. The pattern then plays with that sound when you load it again or add it to a song in Song Grid.</li>
+      <li>The pattern keeps its own copy of the sound, so it isn't changed by renaming or deleting the sound later. <b>Save</b> saves it with the pattern, and <b>Duplicate</b> copies it.</li>
+    </ul>
+
+    <h3>Set up</h3>
+    <ol>
+      <li>Connect the Minitaur to your computer with USB, and turn it on.</li>
+      <li>Allow MIDI access when asked. The MIDI badge turns green when the Minitaur is found. If it says MIDI blocked, click the icon to the left of the address, set <b>MIDI devices</b> to Allow, then click <b>Allow MIDI</b>.</li>
+      <li>Click a note name in the grid. You should hear it on the Minitaur.</li>
+      <li>Check that <b>Channel</b>, at the top right, matches the Minitaur's MIDI channel.</li>
+    </ol>
+
+    <h3>Editor tab</h3>
+    <ul>
+      <li>The Editor tab is the Minitaur's panel, laid out like the Moog Minitaur Editor's Extended view: every setting on the synth, and in <b>amber</b> the ones only MIDI reaches, such as VCO 2 beat, hard sync, the LFO shape and clock divider, glide type, the release stages and the envelopes' delay and hold.</li>
+      <li>Each control sends its MIDI controller to the Minitaur as you move it, with its fine controller too, so knobs move in 16,384 steps. Turning a knob on the Minitaur moves it here, as the Minitaur sends its knobs. <b>Get from Minitaur</b> asks it for all its current settings.</li>
+      <li>Drag a knob up or down, holding Shift for fine steps, or scroll over it, or use the arrow keys. Double-click or Alt-click puts it back to its default. Click a selector to move to its next choice, Shift-click to go back, or click the name of a choice.</li>
+      <li><b>Send all</b> sends every setting, to make the Minitaur match the panel. <b>Init</b> sets every control to its default, a plain sawtooth, and sends it.</li>
+      <li>The name at the left is the sound's name, up to 16 letters, as the Minitaur keeps it. <b>Save to library</b> adds the sound to the library under it.</li>
+      <li>The <b>release</b> knobs only act when the Minitaur's Env Release Mode is set to independent decay and release, in the Moog editor's Settings or by holding Release on the synth. Otherwise each decay knob sets the release too.</li>
+      <li>The Minitaur's global settings, such as its MIDI channel, aren't here: set them in the Moog editor.</li>
+    </ul>
+
+    <h3>Library and Patches tab</h3>
+    <ul>
+      <li><b>Browse library&hellip;</b>, at the top of the Favourites panel beside the grid, opens the library in its own window. Its folders are on the left: <b>All sounds</b>, the library folder itself, each folder inside it, then <b>Patterns</b> and <b>Backups</b>. <b>New folder</b> makes one inside the folder you're looking at, and new sounds go into that folder too. Drag a sound onto a folder, or use <b>Move to&hellip;</b> beside it, to move it.</li>
+      <li><b>Import .syx</b> adds presets from .syx files. The Moog editor's factory presets are in your Library folder: in Finder choose Go, Go to Folder, and enter <b>~/Library/Application Support/Moog Music Inc./Minitaur/Presets Library/Factory Presets</b>, then select them all.</li>
+      <li>Click the star beside a sound or pattern to make it a favourite. Favourites stay in the panel beside the grid: click a sound there to send it to the Minitaur, or a pattern to put it into the pattern you're on.</li>
+      <li><b>Choose library folder</b>, at the end of the row with Save, picks where your library is kept: any folder on this computer, or one in Google Drive or the like. The page remembers it. After Chrome restarts it may ask again: click <b>Allow library folder</b>.</li>
+      <li><b>On the Minitaur</b> lists its 128 preset numbers. Click one to choose it on the synth with a program change. <b>Read all 128</b> asks the Minitaur for all its presets, so the list shows their names and choosing one shows its settings on the Editor tab. The page remembers them. <b>Back up all 128</b> does the same, saves them as one .syx file in the library's <b>Backups</b> folder, and adds each to the sound library.</li>
+      <li>Moog doesn't document how a computer asks the Minitaur for its presets. The page sends the request that Minitaur owners report works; if nothing arrives, the status says so. The Moog editor's Get, in its Preset Manager, does the same job, and its Export Bank saves a file you can import here.</li>
+      <li><b>From your library</b>, beside it, lists your library's sounds. <b>Write to</b> stores one in the preset chosen at the top, replacing what's there, and dragging a sound onto a preset on the left does the same. It asks first. Back up first, as only a backup brings a replaced preset back. <b>Hear</b> only plays a sound, without storing it.</li>
+      <li>Hearing a sound sends it as controllers, the way the panel does, so it doesn't change any stored preset. Its name isn't sent, as names live in stored presets.</li>
+      <li><b>Save current sound</b> adds the sound on the Editor tab to the library, under a name you choose.</li>
+      <li><b>Patterns</b>: <b>Save</b> (Cmd+S) saves the pattern you're on to its file, with its notes, bars, knob movements and tempo, and its sound: the pattern's own, or else the one on the Editor tab. The first time, and with <b>Save as&hellip;</b>, the Mac's Save dialog asks for a name and a folder. <b>Open&hellip;</b> opens a pattern file into the pattern you're on. <b>Saved patterns</b> shows the patterns in the library folder.</li>
+      <li><b>New</b>, beside Save, starts the pattern you're on again: no notes, no name and no file. If it has changes that aren't saved, it asks first. Undo brings the pattern back.</li>
+      <li>Reading and writing presets needs MIDI with SysEx, which Chrome asks about the first time.</li>
+    </ul>
+
+    <h3>Working in a key</h3>
+    <ul>
+      <li>Choose a <b>Key</b> and <b>Scale</b>. The grid only shows notes in that key, so anything you draw fits. <b>Move notes with key</b> moves your patterns into a new key when you change it. <b>All notes</b> shows every note. <b>Off</b>, first under Key or Scale, turns the key off: the grid shows every note, and nothing is marked as in or out of a key. Notes stay where they are when you turn it off. Choosing a key again, with <b>Move notes with key</b> on, moves each note to the nearest one in that key and scale, without changing the root. With it off, Generate needs a key. Imported MIDI files come in with the key off, so every note shows as written, and the status line suggests the key they sound in. Choose a key and scale afterwards to fit them to it.</li>
+      <li><b>Idea</b> and <b>Generate</b> write a bassline, melody or arpeggio in the key, and <b>Undo</b> brings back the old one.</li>
+      <li>The Minitaur plays one note at a time, so each step holds one note. Clicking a different note in a step replaces the one there. It plays notes 0 to 72, C-1 to C5, and the notes above wrap into its top octave.</li>
+      <li><b>Shift</b> moves the whole pattern a step earlier or later, <b>Scale</b> moves every note a step through the scale, and <b>Oct</b> moves them an octave.</li>
+      <li>Click or drag along the <b>step numbers</b> to choose steps, then <b>Copy</b> and <b>Paste</b>. With no steps chosen, Copy takes the whole pattern and Paste puts it at the start. They work between S-1, TD-3, Bass Station, Minitaur and Protein Grid too, open in the same browser: copy in one and paste in another. A TD-3's accents and slides don't come across. <b>Velocity</b> and <b>Set</b> change the chosen steps, or the whole pattern.</li>
+    </ul>
+
+    <h3>Mouse and keyboard</h3>
+    <table>
+      <tbody>
+        <tr><th scope="row">Click a step</th><td>Add or remove it, replacing any other note in that step. New steps use the <b>Length</b> setting, or one step when it's Off.</td></tr>
+        <tr><th scope="row">Drag from an empty step</th><td>Draw one note as long as you drag. Hold <kbd>Alt</kbd> for single ticks.</td></tr>
+        <tr><th scope="row">Drag a note</th><td>Drag the left of its first step, or the marker at its start, to move where it starts, keeping its end where it is. Drag the rest of its first step, or the marker at its end, to change where it ends. Both move in eighths of a step, or hold <kbd>Alt</kbd> for single ticks.</td></tr>
+        <tr><th scope="row"><kbd>Cmd</kbd>-drag across steps</th><td>Fill separate steps, or remove them when starting from a filled step.</td></tr>
+        <tr><th scope="row">Right-click a step</th><td>Edit velocity, length, timing, probability and sub-steps.</td></tr>
+        <tr><th scope="row">Shift-click a step</th><td>Cycle velocity: full, 70%, 40%.</td></tr>
+        <tr><th scope="row"><kbd>Space</kbd></th><td>Play and stop, unless you're typing in a text box or using the Editor tab.</td></tr>
+        <tr><th scope="row"><kbd>T</kbd></th><td>Turn triplets on or off.</td></tr>
+        <tr><th scope="row"><kbd>Cmd</kbd> or <kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Undo.</td></tr>
+        <tr><th scope="row"><kbd>?</kbd> and <kbd>Esc</kbd></th><td>Open this help, and close it or the step editor.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Chains, knob movements and files</h3>
+    <ul>
+      <li><b>Sub-step</b>, in the step editor, plays a step in quick repeats, where <b>o</b> plays and <b>-</b> is silent.</li>
+      <li><b>Rec</b> records notes into the pattern from the input and channel chosen beside it: the Minitaur's own keys, another keyboard, or any input on any channel. While playing, notes land exactly where you play them, or on the nearest step with <b>Snap to steps</b> chosen beside Rec, and end where you let go: they last as long as you hold them, whatever <b>Length</b> is set to, and each time round the loop adds to what's there. A note you're still holding isn't played back over itself. They then play back on the Minitaur like any other steps. While stopped, each key adds a note, as long as <b>Length</b> sets, or one step with Length Off, and moves on a step, starting from the chosen step. Undo takes back the whole take. The Minitaur plays one note at a time, so a recorded note replaces any other note on its step.</li>
+      <li><b>Click</b> plays a metronome click on each beat while the pattern plays, louder on the first beat of each bar. It comes from this computer's speakers, not the instrument, and stays on or off for next time.</li>
+      <li>While recording, notes from another keyboard are passed on to the Minitaur so you hear them. If MIDI Hub is also routing that keyboard to the Minitaur, you'll hear each note twice, so choose one.</li>
+      <li><b>Chain</b> takes pattern numbers such as <b>1 1 2 3</b>. Tick <b>On</b> and Play goes through them in order, looping.</li>
+      <li><b>Knobs</b> opens a lane under the grid to draw how a Minitaur knob, such as filter frequency, moves through the pattern. Alt-drag erases, and <b>Copy all to</b> copies the movements to another pattern. Each pass starts from where the knob was last turned on the Minitaur.</li>
+      <li>Patterns 1-16 are stored in this browser. <b>Back up</b> saves them to one file, and <b>Restore</b> loads it back. <b>Export MIDI</b> and <b>Import MIDI</b> work with one pattern at a time. Importing a file with chords keeps the highest note of each.</li>
+      <li><b>Sync</b> plays this page together with the other grids, S-1 Grid, Protein Grid, Bass Station Grid, Minitaur Grid, MPC Grid and TD-3 Grid, when they're open in the same browser, each with its MIDI connected and Sync ticked. Pressing Play or Stop on any of them starts or stops them all, from the start of their patterns, at the tempo of the page you pressed, and changing the BPM on one changes them all. The badge beside Sync shows which pages are linked. Sync starts off each time the page opens, so tick it to link the page. <a href="https://pzuzarte.github.io/song-grid/" target="song-grid">Song Grid</a> arranges their patterns into a song and plays them through Sync. The <b>Tools</b> menu at the top opens any of them.</li>
+      <li><b>Send clock</b> sends MIDI clock with playback. With <b>MIDI sync</b> on, on the Editor tab, the Minitaur's LFO follows it, at the clock divider's rate. While stopped, the page sends clock at the grid's tempo whenever MIDI sync is on, so the LFO keeps time with the grid.</li>
+    </ul>
+
+    <h3>If you hear nothing</h3>
+    <ul>
+      <li>Check that the MIDI badge is green, and reload the page if the Minitaur was off when it opened.</li>
+      <li>Check the channel, and the Minitaur's volume and filter frequency.</li>
+      <li>Use <b>Panic</b> if a note gets stuck.</li>
+    </ul>
+  </div>
+</dialog>
+
+<script src="music.js?v=202611251300"></script>
+<script src="params.js?v=202612161200"></script>
+<script src="panel.js?v=202612161200"></script>
+<script src="sounds.js?v=202612161200"></script>
+<script src="named-file.js?v=202611251300"></script>
+<script src="folder.js?v=202612141000"></script>
+<script src="sync.js?v=202612150000"></script>
+<script src="backup.js?v=202611251300"></script>
+<script src="recorder.js?v=202611251300"></script>
+<script src="pattern-clipboard.js?v=202611251530"></script>
+<script src="library-tags.js?v=202611261900"></script>
+<script src="library-button.js?v=202611261400"></script>
+<script src="grid-icons.js?v=202611261000"></script>
+<script src="new-work.js?v=202612140700"></script>
+<script src="app.js?v=202612161200"></script>
+<script>
+  // The tools menu closes when you click elsewhere or press Escape.
+  document.addEventListener("click", (event) => {
+    for (const menu of document.querySelectorAll(".tool-menu[open]")) if (!menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") for (const menu of document.querySelectorAll(".tool-menu[open]")) menu.open = false;
+  });
+</script>
+</body>
+</html>

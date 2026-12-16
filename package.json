@@ -1,0 +1,8 @@
+{
+  "name": "minitaur-grid",
+  "private": true,
+  "description": "A key-locked pattern grid for the Moog Minitaur, with its panel as an editor and a library of presets and patterns.",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}
