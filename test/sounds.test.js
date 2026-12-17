@@ -100,12 +100,55 @@ test("a preset is sent as every setting's controllers, knobs in 14 bits", () => 
   assert.deepEqual(messages.slice(cutoff, cutoff + 2), [[0xB3, 19, 5000 >> 7], [0xB3, 51, 5000 & 127]]);
 });
 
-test("the requests are well formed", () => {
-  for (const request of [MinitaurSounds.DUMP_ALL, MinitaurSounds.SEND_SETTINGS]) {
-    assert.deepEqual(request.slice(0, 3), [0xF0, 0x04, 0x08]);
-    assert.equal(request.at(-1), 0xF7);
-    assert.ok(request.slice(1, -1).every((byte) => byte < 0x80));
-  }
+test("the requests are the Moog editor's", () => {
+  const hex = (bytes) => bytes.map((byte) => byte.toString(16).padStart(2, "0")).join(" ");
+  assert.equal(hex(MinitaurSounds.REQUEST_CURRENT), "f0 04 08 06 03 00 00 00 00 00 00 00 00 00 00 00 f7");
+  assert.equal(hex(MinitaurSounds.REQUEST_GLOBALS), "f0 04 08 06 05 00 00 00 00 00 00 00 00 00 00 00 f7");
+  assert.equal(hex(MinitaurSounds.requestPreset(17)), "f0 04 08 06 04 11 00 00 00 00 00 00 00 00 00 00 f7");
+  assert.equal(hex(MinitaurSounds.setGlobal(19, 1)), "f0 04 08 23 13 00 01 00 f7");
+});
+
+test("a preset is stored with the editor's header, its number in it, and the sound left alone", () => {
+  const bytes = preset(3);
+  const stored = MinitaurSounds.storeMessage(bytes, 100);
+  assert.equal(stored.length, 381);
+  assert.deepEqual(stored.slice(0, 6), [0xF0, 0x04, 0x08, 0x05, 0x03, 100]);
+  assert.ok(stored.slice(6, 22).every((byte) => byte === 0));
+  assert.equal(stored[22], 1);
+  assert.ok(MinitaurSounds.isPatch(stored));
+  assert.ok(MinitaurSounds.sameSound(bytes, stored));
+});
+
+test("presets the Minitaur sends are recognised, and kept as the editor's files keep them", () => {
+  const sent = preset(9);
+  sent[3] = 0x05; sent[4] = 0x05;
+  assert.ok(MinitaurSounds.isPatch(sent));
+  const file = MinitaurSounds.asFile(sent);
+  assert.deepEqual(file.slice(0, 5), [0xF0, 0x04, 0x08, 0x04, 0x01]);
+  assert.ok(MinitaurSounds.isValid(file));
+  assert.ok(MinitaurSounds.sameSound(sent, file));
+  const other = preset(9);
+  other[3] = 0x07;
+  assert.ok(!MinitaurSounds.isPatch(other));
+});
+
+test("global settings are read from their places in the reply", () => {
+  const list = Array(50).fill(0);
+  for (const setting of MinitaurParams.GLOBALS) list[setting.at] = setting.options.length - 1;
+  const bytes = [0xF0, 0x04, 0x08, 0x07, 0x00, ...Array(27).fill(0)];
+  for (const value of list) bytes.push(0x40 | (value >> 12), (value >> 6) & 0x3F, value & 0x3F);
+  bytes.push(0xF7);
+  assert.equal(bytes.length, 183);
+  assert.ok(MinitaurSounds.isGlobals(bytes));
+  const back = MinitaurSounds.globals(bytes);
+  for (const setting of MinitaurParams.GLOBALS) assert.equal(back[setting.at], setting.options.length - 1, setting.id);
+});
+
+test("every global setting has its own number and place", () => {
+  const numbers = MinitaurParams.GLOBALS.map((setting) => setting.sysex);
+  assert.equal(new Set(numbers).size, numbers.length);
+  assert.equal(new Set(MinitaurParams.GLOBALS.map((setting) => setting.at)).size, numbers.length);
+  assert.ok(MinitaurParams.GLOBALS.every((setting) => setting.options.length <= 128 && setting.help));
 });
 
 test("the factory names are kept by location, 1 to 94", () => {

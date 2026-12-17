@@ -124,6 +124,36 @@ const MinitaurParams = (() => {
     },
   ];
 
+  /* The Minitaur's global settings, which apply whatever preset is playing. sysex is the
+     number the Moog editor sets each by, at its place in the reply to a request for them
+     (see sounds.js), and each is set to the position of a choice. The poly chain and SysEx
+     ID settings are left to the Moog editor: the first can make the Minitaur ignore notes,
+     the second changes how it's addressed. */
+  const channels = Array.from({ length: 16 }, (_, index) => String(index + 1));
+  const GLOBALS = [
+    { id: "releaseMode", name: "Env release mode", sysex: 0, at: 2, options: ["Linked decay/release", "Independent decay/release"], default: 0,
+      help: "Linked: each decay knob sets its release too. Independent: the release knobs on the Editor tab set them." },
+    { id: "keyPriority", name: "Key priority", sysex: 4, at: 7, options: ["Low note", "High note", "Last note", "Per preset"], default: 3,
+      help: "Which note plays when several are held. Per preset uses the Key priority on the Editor tab." },
+    { id: "knobMode", name: "Knob mode", sysex: 1, at: 3, options: ["Snap", "Pass-through", "Relative"], default: 2,
+      help: "What a knob on the Minitaur does when it doesn't match the sound: jump to where it is, wait until it passes the value, or move from the value." },
+    { id: "loadVolume", name: "Load preset volume", sysex: 17, at: 11, options: offOn, default: 0, help: "Whether choosing a preset sets the volume saved with it." },
+    { id: "loadModWheel", name: "Load preset mod wheel", sysex: 16, at: 26, options: offOn, default: 0, help: "Whether choosing a preset sets the mod wheel amount saved with it." },
+    { id: "channelIn", name: "MIDI channel in", sysex: 2, at: 5, options: channels, default: 0,
+      help: "The channel the Minitaur plays on. Changing it changes the grid's Channel to match." },
+    { id: "channelOut", name: "MIDI channel out", sysex: 3, at: 6, options: channels, default: 0, help: "The channel the Minitaur sends its knobs on." },
+    { id: "triplets", name: "Triplets enable", sysex: 9, at: 16, options: offOn, default: 0, help: "Lets the LFO clock divider choose triplet values." },
+    { id: "programSend", name: "Program change send", sysex: 10, at: 17, options: offOn, default: 1, help: "Whether the Minitaur sends a program change when you choose a preset on it." },
+    { id: "programReceive", name: "Program change receive", sysex: 20, at: 10, options: offOn, default: 1,
+      help: "Whether the Minitaur changes preset when it's sent a program change, as the Patches tab does." },
+    { id: "fourteenBit", name: "14-bit MIDI out", sysex: 11, at: 18, options: offOn, default: 0, help: "Whether the Minitaur sends its knobs with 14-bit detail. The panel follows either." },
+    { id: "echoDin", name: "Echo DIN > USB", sysex: 15, at: 22, options: offOn, default: 0, help: "Whether MIDI arriving at the DIN input is passed on to the computer over USB." },
+    { id: "transpose", name: "MIDI note transpose", sysex: 18, at: 8, options: Array.from({ length: 49 }, (_, index) => (index > 24 ? `+${index - 24}` : String(index - 24))), default: 24,
+      help: "Moves the notes it's sent up or down, in semitones." },
+    { id: "ccFilter", name: "MIDI CC filter", sysex: 19, at: 9, options: offOn, default: 0,
+      help: "On: the Minitaur ignores controllers, so the Editor tab, Hear and knob lanes don't change its sound." },
+  ];
+
   const ALL = SECTIONS.flatMap((section) => section.params);
   const BY_ID = new Map(ALL.map((param) => [param.id, param]));
   const BY_CC = new Map(ALL.map((param) => [param.cc, param]));
@@ -183,7 +213,8 @@ const MinitaurParams = (() => {
 
   const defaults = () => Object.fromEntries(ALL.map((param) => [param.id, param.default]));
 
-  return { ALL, BY_CC, BY_ID, BY_LSB, DIVIDER, SECTIONS, choiceOf, choiceValue, clamp, defaults, describe, fromController, isSlider, messages, toSeven, top };
+  return {
+    GLOBALS, ALL, BY_CC, BY_ID, BY_LSB, DIVIDER, SECTIONS, choiceOf, choiceValue, clamp, defaults, describe, fromController, isSlider, messages, toSeven, top };
 })();
 
 if (typeof module !== "undefined") module.exports = MinitaurParams;

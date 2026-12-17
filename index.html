@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Minitaur Grid</title>
-<link rel="stylesheet" href="style.css?v=202612171000">
+<link rel="stylesheet" href="style.css?v=202612171300">
 <script>
   // Set before the page draws, so it doesn't flash the other theme.
   try { if ((localStorage.getItem("midi-grids-theme") || localStorage.getItem("minitaur-grid-theme")) === "light") document.documentElement.dataset.theme = "light"; } catch {}
@@ -313,12 +313,25 @@
     <button id="panel-send" type="button" title="Send every setting on the panel to the Minitaur">Send all</button>
     <button id="panel-init" type="button" title="Set every control to its default, a plain sawtooth, and send it">Init</button>
     <button id="panel-save" class="primary" type="button" title="Add this sound to the library, under the name at the left" data-icon="save">Save to library</button>
+    <button id="globals-open" type="button" title="The Minitaur's global settings, such as its MIDI channels and knob mode">Minitaur settings&hellip;</button>
   </section>
   <div class="panel-scroll">
     <div id="panel"></div>
     <p class="panel-legend">Drag a knob up or down, Shift for fine steps, or scroll. Double-click or Alt-click puts it back to its default. Click a selector for its next choice, Shift-click for the one before, or click a choice's name. Labels in <b>amber</b> are settings only MIDI reaches, the Moog editor's "under the hood" ones. Turning a knob on the Minitaur moves it here too.</p>
   </div>
 </div>
+
+<dialog id="globals" class="globals" aria-labelledby="globals-title">
+  <div class="globals-head">
+    <h2 id="globals-title">Minitaur global settings</h2>
+    <div class="spacer"></div>
+    <button id="globals-read" type="button" title="Ask the Minitaur for its global settings">Read from Minitaur</button>
+    <button id="globals-close" type="button">Close</button>
+  </div>
+  <p id="globals-state" class="globals-state"></p>
+  <div id="globals-list" class="globals-list"></div>
+  <p class="globals-note">These apply whatever preset is playing, and the Minitaur keeps them when it's turned off. Each change is sent as soon as you make it. Poly chaining and the SysEx ID are left to the Moog editor.</p>
+</dialog>
 
 <div id="note-editor" class="note-editor" role="dialog" aria-labelledby="editor-title" hidden>
   <h2 id="editor-title"></h2>
@@ -398,12 +411,12 @@
     <h3>Editor tab</h3>
     <ul>
       <li>The Editor tab is the Minitaur's panel, laid out like the Moog Minitaur Editor's Extended view: every setting on the synth, and in <b>amber</b> the ones only MIDI reaches, such as VCO 2 beat, hard sync, the LFO shape and clock divider, glide type, the release stages and the envelopes' delay and hold.</li>
-      <li>Each control sends its MIDI controller to the Minitaur as you move it, with its fine controller too, so knobs move in 16,384 steps. Turning a knob on the Minitaur moves it here. The Minitaur sends its knobs only over USB, so its USB cable needs to be connected even if the grid plays it through a MIDI interface, and they're heard on any channel. The line at the top of the tab shows the last knob heard. If none shows, check that MIDI CC Filter is off in the Moog editor's Settings. <b>Get from Minitaur</b> asks it for all its current settings.</li>
+      <li>Each control sends its MIDI controller to the Minitaur as you move it, with its fine controller too, so knobs move in 16,384 steps. Turning a knob on the Minitaur moves it here. The Minitaur sends its knobs only over USB, so its USB cable needs to be connected even if the grid plays it through a MIDI interface, and they're heard on any channel. The line at the top of the tab shows the last knob heard. If the Minitaur doesn't follow the panel, check that MIDI CC filter is off under <b>Minitaur settings&hellip;</b>. <b>Get from Minitaur</b> asks it for the sound it's playing, name included.</li>
       <li>Drag a knob up or down, holding Shift for fine steps, or scroll over it, or use the arrow keys. Double-click or Alt-click puts it back to its default. Click a selector to move to its next choice, Shift-click to go back, or click the name of a choice.</li>
       <li><b>Send all</b> sends every setting, to make the Minitaur match the panel. <b>Init</b> sets every control to its default, a plain sawtooth, and sends it.</li>
       <li>The name at the left is the sound's name, up to 16 letters, as the Minitaur keeps it. <b>Save to library</b> adds the sound to the library under it.</li>
       <li>The <b>release</b> knobs only act when the Minitaur's Env Release Mode is set to independent decay and release, in the Moog editor's Settings or by holding Release on the synth. Otherwise each decay knob sets the release too.</li>
-      <li>The Minitaur's global settings, such as its MIDI channel, aren't here: set them in the Moog editor.</li>
+      <li><b>Minitaur settings&hellip;</b> opens its global settings, which apply whatever preset is playing: release mode, key priority, knob mode, MIDI channels, program changes, 14-bit output, transpose, CC filter and the rest. It reads them from the Minitaur when it opens, and sends each change as you make it. Changing <b>MIDI channel in</b> changes the grid's <b>Channel</b> to match. Poly chaining and the SysEx ID are left to the Moog editor.</li>
     </ul>
 
     <h3>Library and Patches tab</h3>
@@ -413,7 +426,7 @@
       <li>Click the star beside a sound or pattern to make it a favourite. Favourites stay in the panel beside the grid: click a sound there to send it to the Minitaur, or a pattern to put it into the pattern you're on.</li>
       <li><b>Choose library folder</b>, at the end of the row with Save, picks where your library is kept: any folder on this computer, or one in Google Drive or the like. The page remembers it. After Chrome restarts it may ask again: click <b>Allow library folder</b>.</li>
       <li><b>On the Minitaur</b> lists its 128 preset numbers. Click one to choose it on the synth with a program change. <b>Read all 128</b> asks the Minitaur for all its presets, so the list shows their names and choosing one shows its settings on the Editor tab. The page remembers them. <b>Back up all 128</b> does the same, saves them as one .syx file in the library's <b>Backups</b> folder, and adds each to the sound library.</li>
-      <li>Moog doesn't document how a computer asks the Minitaur for its presets. The page sends the request that Minitaur owners report works; if nothing arrives, the status says so. The Moog editor's Get, in its Preset Manager, does the same job, and its Export Bank saves a file you can import here.</li>
+      <li>Moog doesn't document the Minitaur's SysEx messages, so the page uses the ones the Moog Minitaur Editor sends: it asks for each preset in turn, which takes about half a minute, and empty preset numbers are skipped. <b>Write</b> stores a sound the way the editor does, then reads it back to check, and the status says whether it matched.
       <li><b>From your library</b>, beside it, lists your library's sounds. <b>Write to</b> stores one in the preset chosen at the top, replacing what's there, and dragging a sound onto a preset on the left does the same. It asks first. Back up first, as only a backup brings a replaced preset back. <b>Hear</b> only plays a sound, without storing it.</li>
       <li>Hearing a sound sends it as controllers, the way the panel does, so it doesn't change any stored preset. Its name isn't sent, as names live in stored presets.</li>
       <li><b>Save current sound</b> adds the sound on the Editor tab to the library, under a name you choose.</li>
@@ -470,9 +483,9 @@
 </dialog>
 
 <script src="music.js?v=202611251300"></script>
-<script src="params.js?v=202612161200"></script>
+<script src="params.js?v=202612171300"></script>
 <script src="panel.js?v=202612171000"></script>
-<script src="sounds.js?v=202612161200"></script>
+<script src="sounds.js?v=202612171300"></script>
 <script src="named-file.js?v=202611251300"></script>
 <script src="folder.js?v=202612141000"></script>
 <script src="sync.js?v=202612150000"></script>
@@ -483,7 +496,7 @@
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="new-work.js?v=202612140700"></script>
-<script src="app.js?v=202612161600"></script>
+<script src="app.js?v=202612171300"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

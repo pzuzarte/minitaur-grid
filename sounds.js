@@ -9,23 +9,38 @@
    - the last value is a checksum: the values before it add up to 0, in 16 bits.
    The Minitaur has 128 preset numbers; it comes with 94 presets in the first ones.
 
-   The requests aren't documented by Moog. DUMP_ALL is reported to make it send every
-   preset; SEND_SETTINGS to make it send its current settings as controllers. Both need
-   checking on the synth. */
+   Moog doesn't document the messages. These are the ones the Moog Minitaur Editor (3.x)
+   sends and expects, as its own code builds and checks them:
+   - 06 03 asks for the sound the Minitaur is playing. It answers with a preset marked 04 00.
+   - 06 04 NN asks for preset NN. It answers with a preset marked 05 05.
+   - A preset marked 05 03 NN in its header is stored in preset NN.
+   - 06 05 asks for the global settings. They come back marked 07 00, 183 bytes long, with
+     values packed as in a preset; 23 nn 00 vv 00 sets global setting nn to choice vv.
+   Presets read from the Minitaur are kept with the header the editor's files have (04 01),
+   so files made here open in the editor too. */
 const MinitaurSounds = (() => {
   const HEADER = [0xF0, 0x04, 0x08, 0x04, 0x01];
+  const MOOG = [0xF0, 0x04, 0x08];
   const LENGTH = 381;
   const VALUES = 116;
   const DATA_AT = 32;
   const NAME_LENGTH = 16;
   const SLOTS = 128;
   const FACTORY_COUNT = 94;
-  const DUMP_ALL = [0xF0, 0x04, 0x08, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF7];
-  const SEND_SETTINGS = [0xF0, 0x04, 0x08, 0x1B, 0x00, 0x00, 0xF7];
+  // The editor's requests: 06, what's asked for, a preset number where it needs one, then 0s.
+  const request = (what, number = 0) => [0xF0, 0x04, 0x08, 0x06, what, number, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF7];
+  const REQUEST_CURRENT = request(0x03);
+  const REQUEST_GLOBALS = request(0x05);
+  const requestPreset = (slot) => request(0x04, slot);
+  const GLOBALS_LENGTH = 183;
   // The header the editor writes on every preset, after F0 04 08 04 01.
   const HEAD = [0xF0, 0x04, 0x08, 0x04, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01];
 
-  const isPatch = (bytes) => bytes.length === LENGTH && HEADER.every((byte, index) => bytes[index] === byte) && bytes[LENGTH - 1] === 0xF7;
+  // A preset: from a file (04 01), the sound playing (04 00), or a stored one (05 05).
+  const isPatch = (bytes) => bytes.length === LENGTH && MOOG.every((byte, index) => bytes[index] === byte)
+    && (bytes[3] === 0x04 || bytes[3] === 0x05) && bytes[LENGTH - 1] === 0xF7;
+  const isGlobals = (bytes) => bytes.length === GLOBALS_LENGTH && MOOG.every((byte, index) => bytes[index] === byte)
+    && bytes[3] === 0x07 && bytes[GLOBALS_LENGTH - 1] === 0xF7;
 
   // The preset's 116 values.
   function values(bytes) {
@@ -73,6 +88,30 @@ const MinitaurSounds = (() => {
     list[0] = slot;
     return fromValues(list, Array.from(patch));
   }
+
+  /* The message that stores a preset in preset number slot, as the editor sends it: the
+     preset with the first 23 bytes of its header replaced by 05 03, the number, and 0s. */
+  function storeMessage(patch, slot) {
+    const bytes = writeTo(patch, slot);
+    const head = [0xF0, 0x04, 0x08, 0x05, 0x03, slot, ...Array(16).fill(0), 0x01];
+    head.forEach((byte, index) => { bytes[index] = byte; });
+    return bytes;
+  }
+
+  // A preset as the editor's files keep it, whatever header it came with.
+  const asFile = (patch) => fromValues(values(patch), HEAD);
+
+  // The global settings in a reply, by where each is (at).
+  function globals(bytes) {
+    const list = [];
+    for (let at = DATA_AT; at + 2 < bytes.length - 1; at += 3) {
+      list.push(((bytes[at] & 0x0F) << 12) | ((bytes[at + 1] & 0x3F) << 6) | (bytes[at + 2] & 0x3F));
+    }
+    return list;
+  }
+
+  // The message that sets a global setting, by its SysEx number, to a choice.
+  const setGlobal = (sysex, choice) => [0xF0, 0x04, 0x08, 0x23, sysex & 0x7F, 0x00, choice & 0x7F, 0x00, 0xF7];
 
   function patchName(patch) {
     if (!isPatch(patch)) return "";
@@ -158,8 +197,9 @@ const MinitaurSounds = (() => {
   }
 
   return {
-    DUMP_ALL, FACTORY, FACTORY_COUNT, LENGTH, SEND_SETTINGS, SLOTS, VALUES,
-    checksum, controllers, factoryName, fromHex, fromSettings, fromValues, isPatch, isValid, patchName, rename, sameSound, settings, slotOf, split, toHex, values, writeTo,
+    FACTORY, FACTORY_COUNT, LENGTH, REQUEST_CURRENT, REQUEST_GLOBALS, SLOTS, VALUES,
+    asFile, checksum, controllers, factoryName, fromHex, fromSettings, fromValues, globals, isGlobals, isPatch, isValid, patchName,
+    rename, requestPreset, sameSound, setGlobal, settings, slotOf, split, storeMessage, toHex, values, writeTo,
   };
 })();
 

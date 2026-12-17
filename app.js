@@ -1402,6 +1402,104 @@ async function sendSettings(settings) {
   return true;
 }
 
+/* ---------- Global settings ---------- */
+
+/* The Minitaur's global settings, in their own window from the Editor tab. They're read
+   from it when the window opens, and each change is sent as it's made. What the page
+   knows of them is kept by id in globalValues, as the position of a choice. */
+const globalValues = {};
+let globalsWaiter = null;
+const GLOBALS_WAIT_MS = 1500;
+
+function renderGlobals() {
+  const list = $("globals-list");
+  if (!list.childElementCount) {
+    for (const setting of MinitaurParams.GLOBALS) {
+      const label = Object.assign(document.createElement("label"), { textContent: setting.name, htmlFor: `global-${setting.id}`, title: setting.help });
+      const select = document.createElement("select");
+      select.id = `global-${setting.id}`;
+      select.title = setting.help;
+      select.append(Object.assign(new Option("Not read yet", ""), { disabled: true }), ...setting.options.map((option, index) => new Option(option, String(index))));
+      select.addEventListener("change", () => changeGlobal(setting, Number(select.value)));
+      list.append(label, select);
+    }
+  }
+  for (const setting of MinitaurParams.GLOBALS) {
+    const select = $(`global-${setting.id}`);
+    const value = globalValues[setting.id];
+    const known = Number.isInteger(value) && value >= 0 && value < setting.options.length;
+    select.value = known ? String(value) : "";
+    select.classList.toggle("unknown", !known);
+  }
+}
+
+async function openGlobals() {
+  renderGlobals();
+  $("globals").showModal();
+  await readGlobals();
+}
+
+async function readGlobals() {
+  if (!state.output || !state.input) {
+    $("globals-state").textContent = "The Minitaur isn't connected, so its settings can't be read or changed. Connect it by USB.";
+    return false;
+  }
+  if (!state.midi?.sysexEnabled) {
+    $("globals-state").textContent = "Reading the settings needs MIDI with SysEx. Click the icon left of the address, allow MIDI devices, then reload.";
+    return false;
+  }
+  $("globals-state").textContent = "Reading the settings from the Minitaur...";
+  const reply = new Promise((resolve) => {
+    globalsWaiter = resolve;
+    pause(GLOBALS_WAIT_MS).then(() => {
+      if (globalsWaiter !== resolve) return;
+      globalsWaiter = null;
+      resolve(null);
+    });
+  });
+  state.output.send(MinitaurSounds.REQUEST_GLOBALS);
+  const bytes = await reply;
+  if (bytes) keepGlobals(bytes);
+  $("globals-state").textContent = bytes ? "These are the Minitaur's settings now. Changes are sent as you make them."
+    : "The Minitaur didn't send its settings. Check its USB cable is connected, as it only answers over USB. Changes are still sent.";
+  return Boolean(bytes);
+}
+
+function keepGlobals(bytes) {
+  const list = MinitaurSounds.globals(bytes);
+  for (const setting of MinitaurParams.GLOBALS) globalValues[setting.id] = list[setting.at];
+  renderGlobals();
+}
+
+function receiveGlobals(bytes) {
+  if (globalsWaiter) {
+    const resolve = globalsWaiter;
+    globalsWaiter = null;
+    resolve(bytes);
+  } else keepGlobals(bytes);
+}
+
+function changeGlobal(setting, choice) {
+  if (!state.output) {
+    $("globals-state").textContent = "The Minitaur isn't connected, so the change wasn't sent.";
+    renderGlobals();
+    return;
+  }
+  state.output.send(MinitaurSounds.setGlobal(setting.sysex, choice));
+  globalValues[setting.id] = choice;
+  let note = `Set ${setting.name} to ${setting.options[choice]}.`;
+  // The grid plays on the channel the Minitaur listens on.
+  if (setting.id === "channelIn" && state.channel !== choice) {
+    state.channel = choice;
+    $("channel").value = String(choice + 1);
+    saveSoon();
+    note += ` The grid's Channel is ${choice + 1} now too.`;
+  }
+  renderGlobals();
+  $("globals-state").textContent = note;
+  setStatus(note);
+}
+
 const SEND_GAP_MS = 1.5;
 let sendingUntil = 0;
 
@@ -1432,7 +1530,8 @@ function initSound() {
   setStatus(state.output ? "Set every control to its default and sent it: a plain sawtooth." : "Set every control to its default. It's sent once the Minitaur is connected.");
 }
 
-// Asks the Minitaur for its settings. They come back as controllers, which move the panel.
+// Asks the Minitaur for the sound it's playing, which it sends as a preset, name included,
+// and shows it on the panel.
 async function getFromMinitaur({ quiet = false } = {}) {
   if (!state.output || !state.input) {
     if (!quiet) setStatus("The Minitaur isn't connected. Check the MIDI output at the top.", true);
@@ -1442,19 +1541,22 @@ async function getFromMinitaur({ quiet = false } = {}) {
     if (!quiet) setStatus("Asking the Minitaur needs MIDI with SysEx. Click the icon left of the address, allow MIDI devices, then reload.", true);
     return false;
   }
-  const heardBefore = controllersHeard;
-  state.output.send(MinitaurSounds.SEND_SETTINGS);
-  await pause(SETTINGS_WAIT_MS);
-  const got = controllersHeard - heardBefore;
-  if (got) {
-    state.soundEdited = false;
+  const reply = nextPatch();
+  state.output.send(MinitaurSounds.REQUEST_CURRENT);
+  const patch = await reply;
+  if (patch) {
+    const base = state.soundBase;
+    showPreset(MinitaurSounds.asFile(patch));
+    // The sound playing comes without a name of its own when it's been edited.
+    if (!state.soundName && base) state.soundName = MinitaurSounds.patchName(MinitaurSounds.fromHex(base));
+    renderPresetBar();
     markLoaded(currentPreset());
   }
-  if (!quiet) setStatus(got ? `The Minitaur sent ${plural(got, "setting")}, and the panel shows them.` : "The Minitaur didn't send its settings. Its firmware may not answer this request: turn a knob on it, or choose a preset here, and the panel follows.", !got);
-  return got > 0;
+  if (!quiet) setStatus(patch ? `The Minitaur sent the sound it's playing${state.soundName ? `, "${state.soundName}"` : ""}, and the panel shows it.`
+    : "The Minitaur didn't send the sound it's playing. Check its USB cable is connected, as it only answers over USB.", !patch);
+  return Boolean(patch);
 }
 
-const SETTINGS_WAIT_MS = 600;
 let heardKnob = null; // The last knob heard from the Minitaur, to show it's getting through.
 const coarse = new Map(); // The last coarse value of each knob the Minitaur sent, for its fine part.
 let controllersHeard = 0;
@@ -1520,6 +1622,7 @@ function handleMidiInput(event, port) {
   if (!fromMinitaur(port)) return;
   if (event.data[0] === 0xF0) {
     if (MinitaurSounds.isPatch(event.data)) receivePatch(event.data);
+    else if (MinitaurSounds.isGlobals(event.data)) receiveGlobals(event.data);
     return;
   }
   const [status, first, second] = event.data;
@@ -2375,11 +2478,11 @@ function libraryReady() {
 const today = () => new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 // The next patch the Minitaur sends, or null if none arrives in time.
-function nextPatch() {
+function nextPatch(wait = PATCH_WAIT_MS) {
   return new Promise((resolve) => {
     const waiter = { resolve, done: false };
     sounds.waiting.push(waiter);
-    pause(PATCH_WAIT_MS).then(() => {
+    pause(wait).then(() => {
       if (waiter.done) return;
       waiter.done = true;
       sounds.waiting = sounds.waiting.filter((other) => other !== waiter);
@@ -2500,35 +2603,24 @@ function noteSlotName(slot, patch) {
   saveSoon();
 }
 
-// Asks the Minitaur for every preset, and gives the ones that arrive, by number. It stops
-// once nothing more has come for a while.
+/* Asks the Minitaur for each preset in turn, as the Moog editor does, and gives the ones
+   that arrive, by number. Empty preset numbers don't answer. If none of the first few
+   answer, it stops, as the Minitaur isn't hearing the requests. */
 async function dumpAll(job) {
   const got = new Map();
-  const listen = (bytes) => { got.set(MinitaurSounds.slotOf(bytes), Array.from(bytes)); };
-  dumpListener = listen;
-  try {
-    state.output.send(MinitaurSounds.DUMP_ALL);
-    let quietSince = Date.now();
-    let seen = 0;
-    const started = Date.now();
-    while (!job.cancelled && Date.now() - started < DUMP_MAX_MS) {
-      await pause(200);
-      if (got.size !== seen) {
-        seen = got.size;
-        quietSince = Date.now();
-        setStatus(`Reading presets from the Minitaur: ${seen} so far...`);
-      }
-      if (Date.now() - quietSince > (seen ? DUMP_QUIET_MS : DUMP_FIRST_MS)) break;
-    }
-  } finally {
-    dumpListener = null;
+  for (let slot = 0; slot < MinitaurSounds.SLOTS && !job.cancelled; slot += 1) {
+    const reply = nextPatch(DUMP_SLOT_MS);
+    state.output.send(MinitaurSounds.requestPreset(slot));
+    const patch = await reply;
+    if (patch) got.set(slot, MinitaurSounds.asFile(MinitaurSounds.writeTo(patch, slot)));
+    setStatus(`Reading presets from the Minitaur: preset ${slot}, ${plural(got.size, "preset")} so far...`);
+    if (slot === DUMP_GIVE_UP_AFTER && !got.size) break;
   }
   return got;
 }
 
-const DUMP_FIRST_MS = 3000; // How long to wait for the first preset.
-const DUMP_QUIET_MS = 1500; // How long after the last one before it's done.
-const DUMP_MAX_MS = 60000;
+const DUMP_SLOT_MS = 500; // How long to wait for each preset. Empty ones don't answer.
+const DUMP_GIVE_UP_AFTER = 4;
 let dumpListener = null;
 
 // Keeps presets read from the Minitaur, so the list shows their names and choosing one
@@ -2588,15 +2680,22 @@ async function writeToSlot(item, slot) {
     return;
   }
   if (!window.confirm(`Write "${shortName(item)}" into preset ${slot} on the Minitaur?\n\nThis replaces "${slotName(slot)}" there, and only a backup can bring it back.`)) return;
-  const stored = MinitaurSounds.writeTo(patch, slot);
-  state.output.send(stored);
+  const stored = MinitaurSounds.asFile(MinitaurSounds.writeTo(patch, slot));
+  state.output.send(MinitaurSounds.storeMessage(patch, slot));
   await pause(PATCH_SETTLE_MS * 2);
+  // Reads it back to check it's there.
+  const reply = nextPatch();
+  state.output.send(MinitaurSounds.requestPreset(slot));
+  const back = await reply;
+  const checked = Boolean(back) && MinitaurSounds.sameSound(back, stored);
   state.slotPresets = { ...state.slotPresets, [slot]: MinitaurSounds.toHex(stored) };
   state.slotNames = { ...state.slotNames, [slot]: MinitaurSounds.patchName(stored) || shortName(item) };
   state.writeTarget = slot;
   saveSoon();
   await selectPatch(slot);
-  setStatus(`Wrote "${shortName(item)}" into preset ${slot}, and chose it. Play a note to check it's there: the Minitaur doesn't send anything back to confirm.`);
+  setStatus(checked ? `Wrote "${shortName(item)}" into preset ${slot}, read it back to check, and chose it.`
+    : back ? `Wrote "${shortName(item)}" into preset ${slot}, but reading it back gave a different sound, so it may not have been stored. Chose it, so you can hear what's there.`
+      : `Sent "${shortName(item)}" to preset ${slot} and chose it, but the Minitaur didn't send it back to check. Play a note to hear whether it's there.`, !checked);
 }
 
 function renameSlot(slot) {
@@ -4032,6 +4131,9 @@ function bindControls() {
   $("panel-send").addEventListener("click", sendAll);
   $("panel-init").addEventListener("click", initSound);
   $("panel-save").addEventListener("click", saveCurrentSound);
+  $("globals-open").addEventListener("click", openGlobals);
+  $("globals-read").addEventListener("click", readGlobals);
+  $("globals-close").addEventListener("click", () => $("globals").close());
   $("preset-name").addEventListener("change", (event) => {
     state.soundName = event.target.value.replace(/[^\x20-\x7E]/g, "").slice(0, 16).trim();
     event.target.value = state.soundName;
