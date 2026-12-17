@@ -316,7 +316,12 @@ button.primary { min-width: 68px; background: var(--accent); border-color: var(-
   background: linear-gradient(180deg, #4a3a32, #2a201b); box-shadow: inset 0 1px 0 #6a5a50, 0 2px 3px rgba(0,0,0,.6); }
 .switch .led.lit { background: radial-gradient(circle at 50% 45%, #fff1b0 0 12%, #ffb02a 40%, #e2590d 85%); box-shadow: 0 0 10px #ff8a1a, inset 0 1px 0 #ffe2a0; }
 .switch .led:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
-.switch .wave-note { font: 9px system-ui, sans-serif; color: #9c9585; }
+.wave-icons { display: flex; gap: 6px; }
+.wave-icon { display: flex; flex-direction: column; align-items: center; gap: 1px; color: #6f695e; }
+.wave-icon svg { width: 22px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.wave-icon span { font: 600 7.5px system-ui, sans-serif; letter-spacing: .06em; }
+.wave-icon.on { color: #ffb02a; }
+.wave-icon.on svg { filter: drop-shadow(0 0 3px #ff8a1a99); }
 .lcd-control { width: 170px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
 .lcd { flex: 1; font: 600 15px ui-monospace, Menlo, monospace; color: var(--amber); background: #120c02; border: 1px solid #3a2a10; border-radius: 3px; padding: 4px 6px; text-align: center; text-shadow: 0 0 6px #ff8a1a88; }
 .lcd-arrows { display: flex; flex-direction: column; }

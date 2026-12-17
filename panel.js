@@ -40,6 +40,8 @@ const MinitaurPanel = (() => {
     "env.trigger": ["LEG ON", "LEG OFF", "RESET"],
     "key.priority": ["LOW", "HIGH", "LAST"],
   };
+  // The two wave shapes, as drawn by the Minitaur's wave buttons.
+  const WAVES = [["Sawtooth", "M1 11 L11 1 L11 11 L21 1 L21 11"], ["Square", "M1 11 L1 1 L8 1 L8 11 L15 11 L15 1 L22 1 L22 11"]];
   const START = -135; // A knob's pointer at its lowest, in degrees from straight up.
   const SWEEP = 270;
 
@@ -59,6 +61,7 @@ const MinitaurPanel = (() => {
         node.classList.toggle("lit", params.clamp(param, value) === 1);
         node.setAttribute("aria-pressed", String(params.clamp(param, value) === 1));
         node.title = `${param.name}: ${text}. ${param.help}`;
+        control.waves?.forEach((icon, index) => icon.classList.toggle("on", index === params.clamp(param, value)));
         return;
       }
       if (control.kind === "lcd") {
@@ -184,9 +187,24 @@ const MinitaurPanel = (() => {
       node.setAttribute("aria-label", param.name);
       const label = Object.assign(document.createElement("span"), { className: "label", textContent: LABELS[param.id] || param.name });
       wrap.append(node, label);
-      if (param.id.endsWith(".wave")) wrap.append(Object.assign(document.createElement("span"), { className: "wave-note", textContent: "Saw / Sq" }));
+      // The wave buttons show both shapes, as printed by them on the Minitaur, with the one
+      // playing lit: sawtooth with the light off, square with it on.
+      let waves = null;
+      if (param.id.endsWith(".wave")) {
+        const row = document.createElement("span");
+        row.className = "wave-icons";
+        waves = WAVES.map(([name, path]) => {
+          const icon = document.createElement("span");
+          icon.className = "wave-icon";
+          icon.title = name;
+          icon.innerHTML = `<svg viewBox="0 0 24 12" aria-hidden="true"><path d="${path}"/></svg><span>${name === "Sawtooth" ? "OFF" : "ON"}</span>`;
+          row.append(icon);
+          return icon;
+        });
+        wrap.append(row);
+      }
       node.onclick = () => { change(param.id, params.clamp(param, values[param.id]) === 1 ? 0 : 1); onRelease(param); };
-      controls.set(param.id, { param, node, kind: "switch" });
+      controls.set(param.id, { param, node, waves, kind: "switch" });
       return wrap;
     }
 
