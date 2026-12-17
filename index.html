@@ -398,7 +398,7 @@
     <h3>Editor tab</h3>
     <ul>
       <li>The Editor tab is the Minitaur's panel, laid out like the Moog Minitaur Editor's Extended view: every setting on the synth, and in <b>amber</b> the ones only MIDI reaches, such as VCO 2 beat, hard sync, the LFO shape and clock divider, glide type, the release stages and the envelopes' delay and hold.</li>
-      <li>Each control sends its MIDI controller to the Minitaur as you move it, with its fine controller too, so knobs move in 16,384 steps. Turning a knob on the Minitaur moves it here, as the Minitaur sends its knobs. <b>Get from Minitaur</b> asks it for all its current settings.</li>
+      <li>Each control sends its MIDI controller to the Minitaur as you move it, with its fine controller too, so knobs move in 16,384 steps. Turning a knob on the Minitaur moves it here. The Minitaur sends its knobs only over USB, so its USB cable needs to be connected even if the grid plays it through a MIDI interface, and they're heard on any channel. The line at the top of the tab shows the last knob heard. If none shows, check that MIDI CC Filter is off in the Moog editor's Settings. <b>Get from Minitaur</b> asks it for all its current settings.</li>
       <li>Drag a knob up or down, holding Shift for fine steps, or scroll over it, or use the arrow keys. Double-click or Alt-click puts it back to its default. Click a selector to move to its next choice, Shift-click to go back, or click the name of a choice.</li>
       <li><b>Send all</b> sends every setting, to make the Minitaur match the panel. <b>Init</b> sets every control to its default, a plain sawtooth, and sends it.</li>
       <li>The name at the left is the sound's name, up to 16 letters, as the Minitaur keeps it. <b>Save to library</b> adds the sound to the library under it.</li>
@@ -483,7 +483,7 @@
 <script src="library-button.js?v=202611261400"></script>
 <script src="grid-icons.js?v=202611261000"></script>
 <script src="new-work.js?v=202612140700"></script>
-<script src="app.js?v=202612161400"></script>
+<script src="app.js?v=202612161600"></script>
 <script>
   // The tools menu closes when you click elsewhere or press Escape.
   document.addEventListener("click", (event) => {

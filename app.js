@@ -1378,8 +1378,14 @@ function renderPresetBar() {
   if (!field) return;
   if (document.activeElement !== field) field.value = state.soundName || "";
   const heard = heardSound();
-  $("preset-state").textContent = !state.output ? "The Minitaur isn't connected."
-    : heard ? `Playing ${heardText(heard)}` : "The panel shows the defaults until a sound is chosen or read.";
+  const listening = state.midi ? [...state.midi.inputs.values()].some(fromMinitaur) : false;
+  const playing = !state.output ? "The Minitaur isn't connected."
+    : heard ? `Playing ${heardText(heard)}.` : "The panel shows the defaults until a sound is chosen or read.";
+  const knobs = !state.midi ? ""
+    : !listening ? " The Minitaur's USB port isn't connected, so turning its knobs doesn't move the panel: it sends them only over USB."
+    : heardKnob ? ` Last knob heard: ${heardKnob.name}, on channel ${heardKnob.channel}.`
+    : " No knob heard from the Minitaur yet.";
+  $("preset-state").textContent = playing + knobs;
 }
 
 // Sends every setting, in the order the panel lists them, spaced a little so none are missed.
@@ -1449,6 +1455,7 @@ async function getFromMinitaur({ quiet = false } = {}) {
 }
 
 const SETTINGS_WAIT_MS = 600;
+let heardKnob = null; // The last knob heard from the Minitaur, to show it's getting through.
 const coarse = new Map(); // The last coarse value of each knob the Minitaur sent, for its fine part.
 let controllersHeard = 0;
 
@@ -1501,21 +1508,28 @@ function refreshPorts() {
   renderPresetBar();
 }
 
-// Knobs turned on the Minitaur move the panel, and are remembered so drawn knob movements
-// return to them. It sends 7-bit controllers, or 14-bit ones if set to.
+/* Knobs turned on the Minitaur move the panel, and are remembered so drawn knob movements
+   return to them. It sends 7-bit controllers, or 14-bit ones if set to. It sends them only
+   over USB, on its own MIDI OUT channel, which can differ from the one it plays on, so
+   they're taken from its USB port on any channel, even when the grid plays it through
+   another output, such as a MIDI interface. */
+const fromMinitaur = (port) => port === state.input || isMinitaur(port);
+
 function handleMidiInput(event, port) {
   if (recorder.message(event, port)) return;
-  if (port !== state.input) return;
+  if (!fromMinitaur(port)) return;
   if (event.data[0] === 0xF0) {
     if (MinitaurSounds.isPatch(event.data)) receivePatch(event.data);
     return;
   }
   const [status, first, second] = event.data;
-  if ((status & 0x0F) === state.channel && (status & 0xF0) === 0xC0) {
+  // Another input, such as an interface the grid plays through, only on the grid's channel.
+  if (!isMinitaur(port) && (status & 0x0F) !== state.channel) return;
+  if ((status & 0xF0) === 0xC0) {
     choseOnSynth(first);
     return;
   }
-  if ((status & 0x0F) !== state.channel || (status & 0xF0) !== 0xB0) return;
+  if ((status & 0xF0) !== 0xB0) return;
   const at = event.timeStamp || performance.now();
   const fine = MinitaurParams.BY_LSB.get(first);
   if (fine) {
@@ -1529,6 +1543,8 @@ function handleMidiInput(event, port) {
   if (!param) return;
   if (isEcho(first, second, at)) return;
   controllersHeard += 1;
+  heardKnob = { name: param.name, channel: (status & 0x0F) + 1, port: port.name };
+  if (state.view === "editor") renderPresetBar();
   coarse.set(param.id, second);
   const value = MinitaurParams.fromController(param, second);
   state.sound[param.id] = value;
