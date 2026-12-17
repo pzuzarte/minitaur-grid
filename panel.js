@@ -36,7 +36,10 @@ const MinitaurPanel = (() => {
   };
   // Short names for the choices round a selector, as printed on a panel.
   const MARKS = {
-    "lfo.shape": ["TRI", "SQ", "SAW", "RAMP", "S&H", "EG"],
+    // The LFO shapes are drawn, as printed round the knob on the Minitaur, with FILT EG in words.
+    "lfo.shape": [{ path: "M1 9 L6 2 L11 9 L16 2 L21 9" }, { path: "M1 10 L1 2 L6 2 L6 10 L11 10 L11 2 L16 2 L16 10 L21 10" },
+      { path: "M1 10 L1 2 L11 10 L11 2 L21 10" }, { path: "M1 10 L11 2 L11 10 L21 2 L21 10" },
+      { path: "M1 7 L5 7 L5 2 L9 2 L9 10 L13 10 L13 4 L17 4 L17 8 L21 8" }, "FILT EG"],
     "env.trigger": ["LEG ON", "LEG OFF", "RESET"],
     "key.priority": ["LOW", "HIGH", "LAST"],
   };
@@ -109,7 +112,12 @@ const MinitaurPanel = (() => {
         const ring = document.createElement("div");
         ring.className = "marks";
         marks = param.options.map((option, index) => {
-          const mark = Object.assign(document.createElement("span"), { textContent: MARKS[param.id]?.[index] ?? option, title: option });
+          const shown = MARKS[param.id]?.[index] ?? option;
+          const mark = Object.assign(document.createElement("span"), { title: option });
+          if (shown.path) {
+            mark.className = "mark-icon";
+            mark.innerHTML = `<svg viewBox="0 0 22 12" aria-hidden="true"><path d="${shown.path}"/></svg>`;
+          } else mark.textContent = shown;
           const angle = (START + (SWEEP * index) / Math.max(1, param.options.length - 1)) * (Math.PI / 180);
           mark.style.left = `${50 + Math.sin(angle) * 105}%`;
           mark.style.top = `${50 - Math.cos(angle) * 85}%`;
